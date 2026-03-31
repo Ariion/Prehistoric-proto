@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>ORIGINE — Prototype Alpha</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #000; overflow: hidden; font-family: 'Georgia', serif; }
+  canvas { display: block; }
+
+  #ui {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 10;
+  }
+
+  #title-screen {
+    position: fixed; inset: 0; background: #0a0604;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 100; transition: opacity 1.5s;
+  }
+  #title-screen h1 {
+    font-size: 5rem; letter-spacing: 1.5rem; color: #c8a96e;
+    text-shadow: 0 0 60px #c8a96e88; margin-bottom: 1rem;
+    animation: pulse 3s ease-in-out infinite;
+  }
+  #title-screen p { color: #8a7055; font-size: 1.1rem; letter-spacing: 0.4rem; margin-bottom: 3rem; }
+  #start-btn {
+    pointer-events: all; cursor: pointer;
+    background: transparent; border: 1px solid #c8a96e55;
+    color: #c8a96e; padding: 1rem 3rem; font-size: 1rem;
+    letter-spacing: 0.3rem; font-family: Georgia, serif;
+    transition: all 0.4s; text-transform: uppercase;
+  }
+  #start-btn:hover { background: #c8a96e22; border-color: #c8a96e; box-shadow: 0 0 30px #c8a96e44; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.7} }
+
+  /* HUD */
+  #hud {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 20px; align-items: flex-end;
+    opacity: 0; transition: opacity 1s;
+  }
+  #hud.visible { opacity: 1; }
+
+  .stat-block { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .stat-label { color: #8a7055; font-size: 0.65rem; letter-spacing: 0.2rem; text-transform: uppercase; }
+  .stat-bar { width: 120px; height: 6px; background: #1a1008; border: 1px solid #3a2a15; }
+  .stat-fill { height: 100%; transition: width 0.5s; }
+  #hunger-fill { background: linear-gradient(90deg, #c8562a, #e87a20); }
+  #energy-fill { background: linear-gradient(90deg, #2a6bc8, #20a8e8); }
+  #evo-fill { background: linear-gradient(90deg, #4a8a2a, #8ac820); }
+
+  #evo-block {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    border: 1px solid #c8a96e33; padding: 8px 15px;
+    background: #0a060488;
+  }
+  #evo-label { color: #c8a96e; font-size: 0.7rem; letter-spacing: 0.3rem; }
+  #evo-bar { width: 200px; height: 8px; background: #1a1008; border: 1px solid #3a2a15; }
+
+  #era-display {
+    position: fixed; top: 25px; left: 50%; transform: translateX(-50%);
+    color: #c8a96e88; font-size: 0.75rem; letter-spacing: 0.5rem;
+    text-transform: uppercase; opacity: 0; transition: opacity 1s;
+  }
+  #era-display.visible { opacity: 1; }
+
+  #controls-hint {
+    position: fixed; bottom: 130px; right: 30px;
+    color: #5a4a35; font-size: 0.65rem; letter-spacing: 0.15rem;
+    line-height: 1.8; text-align: right; opacity: 0; transition: opacity 1s;
+  }
+  #controls-hint.visible { opacity: 1; }
+
+  #notification {
+    position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+    color: #c8a96e; font-size: 0.8rem; letter-spacing: 0.3rem;
+    text-transform: uppercase; opacity: 0;
+    transition: opacity 0.3s; text-align: center;
+    text-shadow: 0 0 20px #c8a96e;
+  }
+
+  #evo-event {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    color: #c8a96e; font-size: 1.5rem; letter-spacing: 0.5rem;
+    text-transform: uppercase; opacity: 0; text-align: center;
+    text-shadow: 0 0 40px #c8a96e; pointer-events: none;
+  }
+
+  #inventory {
+    position: fixed; top: 25px; right: 25px;
+    color: #8a7055; font-size: 0.7rem; letter-spacing: 0.2rem;
+    line-height: 2; opacity: 0; transition: opacity 1s;
+    text-align: right;
+  }
+  #inventory.visible { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="title-screen">
+  <h1>ORIGINE</h1>
+  <p>3,2 millions avant notre ère</p>
+  <button id="start-btn" onclick="startGame()">Commencer l'évolution</button>
+</div>
+
+<div id="ui">
+  <div id="era-display">Pliocène — Afrique de l'Est — 3 200 000 av. J.-C.</div>
+
+  <div id="notification"></div>
+  <div id="evo-event"></div>
+
+  <div id="inventory">
+    🍎 Fruits : <span id="inv-fruits">0</span><br>
+    🪨 Pierres : <span id="inv-stones">0</span><br>
+    🌿 Plantes : <span id="inv-plants">0</span>
+  </div>
+
+  <div id="hud">
+    <div class="stat-block">
+      <div class="stat-label">Faim</div>
+      <div class="stat-bar"><div class="stat-fill" id="hunger-fill" style="width:80%"></div></div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-label">Énergie</div>
+      <div class="stat-bar"><div class="stat-fill" id="energy-fill" style="width:100%"></div></div>
+    </div>
+    <div id="evo-block">
+      <div id="evo-label">Évolution</div>
+      <div id="evo-bar"><div class="stat-fill" id="evo-fill" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <div id="controls-hint">
+    ZQSD / WASD — Déplacer<br>
+    Espace — Sauter<br>
+    E — Ramasser<br>
+    Souris — Caméra
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ─── SCENE SETUP ────────────────────────────────────────────────────────────
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x8b6914, 0.015);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+document.body.appendChild(renderer.domElement);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.1, 500);
+
+// ─── LIGHTING ────────────────────────────────────────────────────────────────
+const ambientLight = new THREE.AmbientLight(0x8B6914, 0.4);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xFFD580, 2.0);
+sunLight.position.set(50, 80, 30);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.width = 2048;
+sunLight.shadow.mapSize.height = 2048;
+sunLight.shadow.camera.near = 0.5;
+sunLight.shadow.camera.far = 300;
+sunLight.shadow.camera.left = -80;
+sunLight.shadow.camera.right = 80;
+sunLight.shadow.camera.top = 80;
+sunLight.shadow.camera.bottom = -80;
+scene.add(sunLight);
+
+const fillLight = new THREE.DirectionalLight(0x4488aa, 0.3);
+fillLight.position.set(-30, 20, -30);
+scene.add(fillLight);
+
+// ─── SKY ─────────────────────────────────────────────────────────────────────
+const skyGeo = new THREE.SphereGeometry(400, 32, 16);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  uniforms: { time: { value: 0 } },
+  vertexShader: `
+    varying vec3 vPos;
+    void main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }
+  `,
+  fragmentShader: `
+    varying vec3 vPos;
+    uniform float time;
+    void main() {
+      float y = normalize(vPos).y;
+      vec3 top = vec3(0.35, 0.55, 0.85);
+      vec3 mid = vec3(0.75, 0.55, 0.30);
+      vec3 bot = vec3(0.85, 0.65, 0.25);
+      vec3 col = mix(bot, mid, smoothstep(0.0, 0.3, y));
+      col = mix(col, top, smoothstep(0.2, 0.8, y));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+// ─── TERRAIN ─────────────────────────────────────────────────────────────────
+function noise(x, z, freq, amp) {
+  return Math.sin(x * freq) * Math.cos(z * freq * 0.7) * amp
+       + Math.sin(x * freq * 2.1 + 1.3) * Math.cos(z * freq * 1.8) * amp * 0.5
+       + Math.sin(x * freq * 0.4 + 0.7) * Math.cos(z * freq * 0.5 + 1.1) * amp * 0.3;
+}
+
+const terrainSize = 160;
+const terrainSegs = 80;
+const terrainGeo = new THREE.PlaneGeometry(terrainSize, terrainSize, terrainSegs, terrainSegs);
+const posArr = terrainGeo.attributes.position.array;
+for (let i = 0; i < posArr.length; i += 3) {
+  const x = posArr[i], z = posArr[i+1];
+  const dist = Math.sqrt(x*x + z*z);
+  const flatZone = Math.max(0, 1 - dist / 20);
+  posArr[i+2] = noise(x, z, 0.06, 4) * (1 - flatZone * 0.8);
+}
+terrainGeo.attributes.position.needsUpdate = true;
+terrainGeo.computeVertexNormals();
+terrainGeo.rotateX(-Math.PI / 2);
+
+const terrainMat = new THREE.MeshLambertMaterial({
+  color: 0x7a6035,
+  vertexColors: false,
+});
+// Add color variation
+const colors = [];
+for (let i = 0; i < posArr.length / 3; i++) {
+  const h = posArr[i*3+1] || 0;
+  const r = 0.45 + Math.random()*0.1 + h*0.02;
+  const g = 0.35 + Math.random()*0.08 + h*0.01;
+  const b = 0.20 + Math.random()*0.05;
+  colors.push(r, g, b);
+}
+terrainGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
+terrainMat.vertexColors = true;
+
+const terrain = new THREE.Mesh(terrainGeo, terrainMat);
+terrain.receiveShadow = true;
+scene.add(terrain);
+
+// get terrain Y at position
+function getTerrainY(x, z) {
+  const dist = Math.sqrt(x*x + z*z);
+  const flatZone = Math.max(0, 1 - dist / 20);
+  return noise(x, z, 0.06, 4) * (1 - flatZone * 0.8);
+}
+
+// ─── GRASS PATCHES ───────────────────────────────────────────────────────────
+for (let i = 0; i < 400; i++) {
+  const x = (Math.random()-0.5) * 140;
+  const z = (Math.random()-0.5) * 140;
+  const y = getTerrainY(x, z);
+  const h = 0.3 + Math.random() * 0.5;
+  const geo = new THREE.PlaneGeometry(0.15, h);
+  const mat = new THREE.MeshLambertMaterial({
+    color: new THREE.Color().setHSL(0.25 + Math.random()*0.08, 0.6, 0.25 + Math.random()*0.15),
+    side: THREE.DoubleSide
+  });
+  const blade = new THREE.Mesh(geo, mat);
+  blade.position.set(x, y + h/2, z);
+  blade.rotation.y = Math.random() * Math.PI;
+  scene.add(blade);
+  const blade2 = blade.clone();
+  blade2.rotation.y += Math.PI/2;
+  scene.add(blade2);
+}
+
+// ─── TREES ───────────────────────────────────────────────────────────────────
+function makeTree(x, z) {
+  const y = getTerrainY(x, z);
+  const group = new THREE.Group();
+
+  // Trunk
+  const trunkH = 2 + Math.random() * 2;
+  const trunkGeo = new THREE.CylinderGeometry(0.12, 0.2, trunkH, 6);
+  const trunkMat = new THREE.MeshLambertMaterial({ color: 0x5a3a1a });
+  const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+  trunk.position.y = trunkH / 2;
+  trunk.castShadow = true;
+  group.add(trunk);
+
+  // Foliage layers
+  const leafColor = new THREE.Color().setHSL(0.27 + Math.random()*0.06, 0.55, 0.22 + Math.random()*0.12);
+  for (let j = 0; j < 3; j++) {
+    const r = 1.5 - j * 0.3;
+    const leafGeo = new THREE.ConeGeometry(r, 1.5, 7);
+    const leafMat = new THREE.MeshLambertMaterial({ color: leafColor });
+    const leaf = new THREE.Mesh(leafGeo, leafMat);
+    leaf.position.y = trunkH + j * 0.9;
+    leaf.castShadow = true;
+    group.add(leaf);
+  }
+
+  group.position.set(x, y, z);
+  group.rotation.y = Math.random() * Math.PI * 2;
+  scene.add(group);
+}
+
+const trees = [];
+for (let i = 0; i < 80; i++) {
+  const angle = Math.random() * Math.PI * 2;
+  const dist = 8 + Math.random() * 60;
+  const x = Math.cos(angle) * dist;
+  const z = Math.sin(angle) * dist;
+  makeTree(x, z);
+}
+
+// ─── ROCKS ───────────────────────────────────────────────────────────────────
+const rockMat = new THREE.MeshLambertMaterial({ color: 0x6a6050 });
+for (let i = 0; i < 30; i++) {
+  const x = (Math.random()-0.5) * 120;
+  const z = (Math.random()-0.5) * 120;
+  const y = getTerrainY(x, z);
+  const s = 0.3 + Math.random() * 0.7;
+  const rockGeo = new THREE.DodecahedronGeometry(s, 0);
+  const rock = new THREE.Mesh(rockGeo, rockMat);
+  rock.position.set(x, y + s*0.4, z);
+  rock.rotation.set(Math.random(), Math.random(), Math.random());
+  rock.castShadow = true;
+  scene.add(rock);
+}
+
+// ─── RIVER ───────────────────────────────────────────────────────────────────
+const riverGeo = new THREE.PlaneGeometry(5, 80, 1, 1);
+const riverMat = new THREE.MeshLambertMaterial({
+  color: 0x1a5080, transparent: true, opacity: 0.7
+});
+riverMat.side = THREE.DoubleSide;
+const river = new THREE.Mesh(riverGeo, riverMat);
+river.rotation.x = -Math.PI / 2;
+river.position.set(35, 0.05, 0);
+river.rotation.z = 0.2;
+scene.add(river);
+
+// ─── COLLECTIBLES ────────────────────────────────────────────────────────────
+const collectibles = [];
+
+function spawnFruit(x, z) {
+  const y = getTerrainY(x, z) + 0.6;
+  const geo = new THREE.SphereGeometry(0.2, 8, 8);
+  const mat = new THREE.MeshLambertMaterial({ color: Math.random() > 0.5 ? 0xe05020 : 0xd0a010 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  scene.add(mesh);
+  collectibles.push({ mesh, type: 'fruit', collected: false });
+}
+
+function spawnStone(x, z) {
+  const y = getTerrainY(x, z) + 0.15;
+  const geo = new THREE.DodecahedronGeometry(0.18, 0);
+  const mat = new THREE.MeshLambertMaterial({ color: 0x909080 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  collectibles.push({ mesh, type: 'stone', collected: false });
+}
+
+function spawnPlant(x, z) {
+  const y = getTerrainY(x, z) + 0.3;
+  const geo = new THREE.SphereGeometry(0.15, 6, 6);
+  const mat = new THREE.MeshLambertMaterial({ color: 0x408030 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  scene.add(mesh);
+  collectibles.push({ mesh, type: 'plant', collected: false });
+}
+
+for (let i = 0; i < 25; i++) {
+  const angle = Math.random() * Math.PI * 2;
+  const d = 5 + Math.random() * 45;
+  spawnFruit(Math.cos(angle)*d, Math.sin(angle)*d);
+}
+for (let i = 0; i < 20; i++) {
+  const angle = Math.random() * Math.PI * 2;
+  const d = 5 + Math.random() * 50;
+  spawnStone(Math.cos(angle)*d, Math.sin(angle)*d);
+}
+for (let i = 0; i < 20; i++) {
+  const angle = Math.random() * Math.PI * 2;
+  const d = 4 + Math.random() * 40;
+  spawnPlant(Math.cos(angle)*d, Math.sin(angle)*d);
+}
+
+// ─── PLAYER (HOMINID) ────────────────────────────────────────────────────────
+const playerGroup = new THREE.Group();
+
+// Body (hunched)
+const bodyGeo = new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.22, 0.5, 4, 8)
+  : new THREE.CylinderGeometry(0.22, 0.22, 0.5, 8);
+const skinMat = new THREE.MeshLambertMaterial({ color: 0x8B5E3C });
+const body = new THREE.Mesh(bodyGeo, skinMat);
+body.position.y = 0.75;
+body.rotation.x = 0.25; // hunched
+playerGroup.add(body);
+
+// Head
+const headGeo = new THREE.SphereGeometry(0.2, 10, 10);
+const head = new THREE.Mesh(headGeo, skinMat);
+head.position.set(0, 1.25, 0.12);
+playerGroup.add(head);
+
+// Arms
+const armGeo = new THREE.CylinderGeometry(0.07, 0.06, 0.5, 6);
+const armMat = new THREE.MeshLambertMaterial({ color: 0x7a5030 });
+const leftArm = new THREE.Mesh(armGeo, armMat);
+leftArm.position.set(-0.32, 0.85, 0.05);
+leftArm.rotation.z = 0.5;
+leftArm.name = 'leftArm';
+playerGroup.add(leftArm);
+const rightArm = new THREE.Mesh(armGeo, armMat);
+rightArm.position.set(0.32, 0.85, 0.05);
+rightArm.rotation.z = -0.5;
+rightArm.name = 'rightArm';
+playerGroup.add(rightArm);
+
+// Legs
+const legGeo = new THREE.CylinderGeometry(0.09, 0.08, 0.55, 6);
+const leftLeg = new THREE.Mesh(legGeo, armMat);
+leftLeg.position.set(-0.13, 0.3, 0);
+leftLeg.name = 'leftLeg';
+playerGroup.add(leftLeg);
+const rightLeg = new THREE.Mesh(legGeo, armMat);
+rightLeg.position.set(0.13, 0.3, 0);
+rightLeg.name = 'rightLeg';
+playerGroup.add(rightLeg);
+
+// Fur/hair suggestion
+const hairGeo = new THREE.SphereGeometry(0.22, 8, 8);
+const hairMat = new THREE.MeshLambertMaterial({ color: 0x3a2010 });
+const hair = new THREE.Mesh(hairGeo, hairMat);
+hair.position.set(0, 1.38, 0.05);
+hair.scale.set(1, 0.6, 1);
+playerGroup.add(hair);
+
+playerGroup.position.set(0, 0, 0);
+playerGroup.castShadow = true;
+scene.add(playerGroup);
+
+// ─── GAME STATE ──────────────────────────────────────────────────────────────
+const state = {
+  hunger: 80, energy: 100, evolution: 0,
+  fruits: 0, stones: 0, plants: 0,
+  isMoving: false, isJumping: false,
+  jumpVel: 0, speed: 3,
+  yaw: 0, pitch: 0.3,
+  camDist: 6, camHeight: 2.5,
+  gameStarted: false,
+  time: 0,
+  evoMilestones: [10, 25, 50, 75, 100],
+  evoAchieved: new Set()
+};
+
+const keys = {};
+let mouseLocked = false;
+
+// ─── INPUT ───────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => { keys[e.code] = true; });
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+renderer.domElement.addEventListener('click', () => {
+  if (state.gameStarted && !mouseLocked) {
+    renderer.domElement.requestPointerLock();
+  }
+});
+
+document.addEventListener('pointerlockchange', () => {
+  mouseLocked = document.pointerLockElement === renderer.domElement;
+});
+
+document.addEventListener('mousemove', e => {
+  if (!mouseLocked) return;
+  state.yaw -= e.movementX * 0.002;
+  state.pitch = Math.max(-0.1, Math.min(0.7, state.pitch + e.movementY * 0.002));
+});
+
+// ─── NOTIFICATIONS ───────────────────────────────────────────────────────────
+function showNotif(msg, duration = 2000) {
+  const el = document.getElementById('notification');
+  el.textContent = msg;
+  el.style.opacity = '1';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.style.opacity = '0', duration);
+}
+
+function showEvoEvent(msg) {
+  const el = document.getElementById('evo-event');
+  el.textContent = msg;
+  el.style.opacity = '1';
+  el.style.fontSize = '1.5rem';
+  setTimeout(() => el.style.opacity = '0', 3000);
+}
+
+// ─── UPDATE UI ───────────────────────────────────────────────────────────────
+function updateUI() {
+  document.getElementById('hunger-fill').style.width = state.hunger + '%';
+  document.getElementById('energy-fill').style.width = state.energy + '%';
+  document.getElementById('evo-fill').style.width = state.evolution + '%';
+  document.getElementById('inv-fruits').textContent = state.fruits;
+  document.getElementById('inv-stones').textContent = state.stones;
+  document.getElementById('inv-plants').textContent = state.plants;
+}
+
+// ─── COLLECT ─────────────────────────────────────────────────────────────────
+function tryCollect() {
+  const pp = playerGroup.position;
+  for (const c of collectibles) {
+    if (c.collected) continue;
+    const d = pp.distanceTo(c.mesh.position);
+    if (d < 1.5) {
+      c.collected = true;
+      scene.remove(c.mesh);
+      if (c.type === 'fruit') {
+        state.fruits++;
+        state.hunger = Math.min(100, state.hunger + 20);
+        state.evolution = Math.min(100, state.evolution + 3);
+        showNotif('🍎 Fruit ramassé — Énergie restaurée');
+      } else if (c.type === 'stone') {
+        state.stones++;
+        state.evolution = Math.min(100, state.evolution + 5);
+        showNotif('🪨 Pierre ramassée — Outil potentiel');
+      } else if (c.type === 'plant') {
+        state.plants++;
+        state.evolution = Math.min(100, state.evolution + 2);
+        showNotif('🌿 Plante médicinale récoltée');
+      }
+      checkEvo();
+      updateUI();
+      return;
+    }
+  }
+  showNotif('Rien à portée...');
+}
+
+function checkEvo() {
+  const e = Math.floor(state.evolution);
+  const msgs = {
+    10: '✦ Première découverte — L\'esprit s\'éveille',
+    25: '✦ Fabrication d\'outils primitifs — Un bond cognitif',
+    50: '✦ Communication par gestes — La tribu émerge',
+    75: '✦ Usage du feu maîtrisé — L\'humanité commence',
+    100: '✦ HOMO HABILIS — Évolution accomplie'
+  };
+  for (const [threshold, msg] of Object.entries(msgs)) {
+    if (e >= parseInt(threshold) && !state.evoAchieved.has(threshold)) {
+      state.evoAchieved.add(threshold);
+      showEvoEvent(msg);
+    }
+  }
+}
+
+// ─── ANIMATION ───────────────────────────────────────────────────────────────
+let walkCycle = 0;
+
+function animatePlayer(moving, dt) {
+  if (moving) {
+    walkCycle += dt * 6;
+    leftLeg.rotation.x = Math.sin(walkCycle) * 0.5;
+    rightLeg.rotation.x = Math.sin(walkCycle + Math.PI) * 0.5;
+    leftArm.rotation.x = Math.sin(walkCycle + Math.PI) * 0.4;
+    rightArm.rotation.x = Math.sin(walkCycle) * 0.4;
+    body.position.y = 0.75 + Math.abs(Math.sin(walkCycle * 2)) * 0.04;
+  } else {
+    walkCycle *= 0.9;
+    leftLeg.rotation.x *= 0.85;
+    rightLeg.rotation.x *= 0.85;
+    leftArm.rotation.x *= 0.85;
+    rightArm.rotation.x *= 0.85;
+    body.position.y = 0.75;
+  }
+}
+
+// ─── MAIN LOOP ───────────────────────────────────────────────────────────────
+let lastTime = 0;
+const clock = new THREE.Clock();
+
+function loop(time) {
+  requestAnimationFrame(loop);
+  if (!state.gameStarted) { renderer.render(scene, camera); return; }
+
+  const dt = Math.min(clock.getDelta(), 0.05);
+  state.time += dt;
+
+  // Passive drain
+  if (state.time % 5 < dt) {
+    state.hunger = Math.max(0, state.hunger - 1);
+    if (state.hunger < 20) state.energy = Math.max(0, state.energy - 1);
+    updateUI();
+  }
+
+  // Movement
+  const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+  const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+  let moved = false;
+
+  const spd = state.speed * dt;
+  if (keys['KeyW'] || keys['ArrowUp'] || keys['KeyZ']) { playerGroup.position.addScaledVector(forward, spd); moved = true; }
+  if (keys['KeyS'] || keys['ArrowDown']) { playerGroup.position.addScaledVector(forward, -spd * 0.7); moved = true; }
+  if (keys['KeyA'] || keys['ArrowLeft'] || keys['KeyQ']) { playerGroup.position.addScaledVector(right, -spd * 0.8); moved = true; }
+  if (keys['KeyD'] || keys['ArrowRight']) { playerGroup.position.addScaledVector(right, spd * 0.8); moved = true; }
+
+  // Clamp to terrain
+  const px = playerGroup.position.x, pz = playerGroup.position.z;
+  const groundY = getTerrainY(px, pz);
+  playerGroup.position.y = groundY;
+
+  // Jump
+  if ((keys['Space']) && !state.isJumping) {
+    state.isJumping = true;
+    state.jumpVel = 6;
+  }
+  if (state.isJumping) {
+    state.jumpVel -= 18 * dt;
+    playerGroup.position.y += state.jumpVel * dt;
+    if (playerGroup.position.y <= groundY) {
+      playerGroup.position.y = groundY;
+      state.isJumping = false;
+      state.jumpVel = 0;
+    }
+  }
+
+  // Collect
+  if (keys['KeyE'] && !keys['_eDown']) {
+    keys['_eDown'] = true;
+    tryCollect();
+  }
+  if (!keys['KeyE']) keys['_eDown'] = false;
+
+  // Player rotation
+  if (moved) playerGroup.rotation.y = state.yaw + Math.PI;
+  animatePlayer(moved, dt);
+
+  // Camera
+  const camOffset = new THREE.Vector3(
+    Math.sin(state.yaw) * state.camDist * Math.cos(state.pitch),
+    state.camDist * Math.sin(state.pitch) + state.camHeight,
+    Math.cos(state.yaw) * state.camDist * Math.cos(state.pitch)
+  );
+  camera.position.lerp(playerGroup.position.clone().add(camOffset), 0.1);
+  camera.lookAt(playerGroup.position.clone().add(new THREE.Vector3(0, 1, 0)));
+
+  // Collectibles bob
+  for (const c of collectibles) {
+    if (!c.collected) c.mesh.position.y += Math.sin(state.time * 2 + c.mesh.position.x) * 0.003;
+  }
+
+  // Sun movement
+  sunLight.position.x = Math.cos(state.time * 0.03) * 80;
+  sunLight.position.y = Math.abs(Math.sin(state.time * 0.03)) * 80 + 20;
+  const sunIntensity = Math.abs(Math.sin(state.time * 0.03));
+  sunLight.intensity = 1.0 + sunIntensity;
+  ambientLight.intensity = 0.3 + sunIntensity * 0.3;
+
+  renderer.render(scene, camera);
+}
+
+// ─── START ───────────────────────────────────────────────────────────────────
+function startGame() {
+  const ts = document.getElementById('title-screen');
+  ts.style.opacity = '0';
+  setTimeout(() => {
+    ts.style.display = 'none';
+    state.gameStarted = true;
+    document.getElementById('hud').classList.add('visible');
+    document.getElementById('era-display').classList.add('visible');
+    document.getElementById('controls-hint').classList.add('visible');
+    document.getElementById('inventory').classList.add('visible');
+    showNotif('Cliquez pour capturer la souris — Utilisez ZQSD pour vous déplacer', 4000);
+    renderer.domElement.requestPointerLock();
+  }, 1500);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+camera.position.set(0, 5, 10);
+camera.lookAt(0, 0, 0);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
